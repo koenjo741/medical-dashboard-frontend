@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medizinische Durchbrüche - Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .card:hover { transform: translateY(-2px); transition: all 0.2s; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row justify-between items-center mb-10 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-slate-800">Medical Intelligence Agent</h1>
+                <p class="text-slate-500 text-sm">Wissenschaftliche Durchbrüche für Forschung und Lehre</p>
+            </div>
+            <div class="flex gap-4 items-center">
+                <input type="date" id="datePicker" class="border rounded-lg px-4 py-2 shadow-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                <button onclick="toggleViewMarked()" id="btnMarkedFilter" class="bg-slate-200 hover:bg-slate-300 px-4 py-2 rounded-lg text-sm font-semibold transition">
+                    Nur Markierte
+                </button>
+            </div>
+        </header>
+
+        <!-- Search & Tags -->
+        <div class="mb-8 flex flex-wrap gap-2" id="tagCloud">
+            <!-- Tags werden dynamisch befüllt -->
+        </div>
+
+        <!-- Main Feed -->
+        <div id="breakthroughsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Artikel Karten kommen hier rein -->
+        </div>
+
+        <!-- Leerstapel Meldung -->
+        <div id="emptyState" class="hidden text-center py-20">
+            <p class="text-slate-400">Keine Einträge für diesen Zeitraum gefunden.</p>
+        </div>
+    </div>
+
+    <script>
+        // --- KONFIGURATION ---
+        const SUPAIBASE_URL = https://bnbhylyfsaqykbayigdi.supabase.co;
+        const SUPABASE_KEY = sb_publishable_zHgerfOClpif0STGC5TPxA_3eCyP5wz; // Hier den ANON Key verwenden!
+        
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        let currentData = [];
+        let showOnlyMarked = false;
+
+        // --- DATEN LADEN ---
+        async function loadData(date = null) {
+            let query = supabase.from('breakthroughs').select('*').order('publication_date', { ascending: false });
+            
+            if (date) query = query.eq('publication_date', date);
+            if (showOnlyMarked) query = query.eq('is_marked', true);
+
+            const { data, error } = await query;
+            if (error) return console.error(error);
+            
+            currentData = data;
+            render();
+            renderTags();
+        }
+
+        // --- AKTIONEN ---
+        async function toggleMark(id, currentState) {
+            await supabase.from('breakthroughs').update({ is_marked: !currentState }).eq('id', id);
+            loadData(document.getElementById('datePicker').value || null);
+        }
+
+        async function deleteEntry(id) {
+            if (confirm('Diesen Durchbruch wirklich löschen?')) {
+                await supabase.from('breakthroughs').delete().eq('id', id);
+                loadData(document.getElementById('datePicker').value || null);
+            }
+        }
+
+        // --- RENDERING ---
+        function render() {
+            const grid = document.getElementById('breakthroughsGrid');
+            const empty = document.getElementById('emptyState');
+            grid.innerHTML = '';
+
+            if (currentData.length === 0) {
+                empty.classList.remove('hidden');
+                return;
+            }
+            empty.classList.add('hidden');
+
+            currentData.forEach(item => {
+                const card = document.createElement('div');
+                card.className = `card bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between ${item.is_marked ? 'ring-2 ring-yellow-400' : ''}`;
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start mb-4">
+                            <span class="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-1 rounded">${item.journal}</span>
+                            <div class="flex gap-2 text-slate-400">
+                                <button onclick="toggleMark('${item.id}', ${item.is_marked})" class="hover:text-yellow-500 transition">
+                                    <i data-lucide="star" class="${item.is_marked ? 'fill-yellow-400 text-yellow-400' : ''}"></i>
+                                </button>
+                                <button onclick="deleteEntry('${item.id}')" class="hover:text-red-500 transition">
+                                    <i data-lucide="trash-2"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <h2 class="text-xl font-bold text-slate-800 mb-2 leading-tight">${item.title_de}</h2>
+                        <h3 class="text-sm text-slate-400 italic mb-4">${item.title_en}</h3>
+                        <p class="text-slate-600 text-sm mb-4 line-clamp-3">${item.summary}</p>
+                        <div class="bg-slate-50 p-3 rounded-lg border-l-4 border-slate-300 italic text-sm text-slate-500 mb-4">
+                            "${item.student_motivation}"
+                        </div>
+                    </div>
+                    <div class="flex justify-between items-center mt-4">
+                        <div class="flex flex-wrap gap-1">
+                            ${item.tags.slice(0, 3).map(tag => `<span class="text-[10px] bg-slate-100 px-2 py-0.5 rounded-full text-slate-500">#${tag}</span>`).join('')}
+                        </div>
+                        <a href="${item.source_url}" target="_blank" class="text-blue-600 hover:underline text-sm font-semibold flex items-center gap-1">
+                            Paper <i data-lucide="external-link" class="w-4 h-4"></i>
+                        </a>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        function renderTags() {
+            const cloud = document.getElementById('tagCloud');
+            const allTags = [...new Set(currentData.flatMap(d => d.tags))];
+            cloud.innerHTML = allTags.map(tag => `
+                <button onclick="filterByTag('${tag}')" class="text-xs bg-white border border-slate-200 px-3 py-1 rounded-full text-slate-600 hover:bg-blue-500 hover:text-white transition shadow-sm">
+                    ${tag}
+                </button>
+            `).join('');
+        }
+
+        function filterByTag(tag) {
+            const filtered = currentData.filter(d => d.tags.includes(tag));
+            currentData = filtered;
+            render();
+        }
+
+        function toggleViewMarked() {
+            showOnlyMarked = !showOnlyMarked;
+            document.getElementById('btnMarkedFilter').className = showOnlyMarked 
+                ? 'bg-yellow-400 text-white px-4 py-2 rounded-lg text-sm font-semibold transition'
+                : 'bg-slate-200 px-4 py-2 rounded-lg text-sm font-semibold transition';
+            loadData(document.getElementById('datePicker').value || null);
+        }
+
+        // Event Listeners
+        document.getElementById('datePicker').addEventListener('change', (e) => loadData(e.target.value));
+
+        // Initial Start
+        loadData();
+    </script>
+</body>
+</html>
